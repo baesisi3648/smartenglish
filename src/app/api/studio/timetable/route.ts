@@ -59,7 +59,7 @@ function slotsOf(v: unknown): Slots | null {
  *   moveOnce / moveWeekly { studentId, week, from, to, time }      이번 주만 / 매주 옮기기·시간 바꾸기
  *   addVisit { studentId, week, weekday, time, weekly }             빈 요일에 넣기
  *   skipOnce / restore / removeRegularDay { studentId, week, weekday }
- *   saveRows { rows } · saveAlertLead { lead }  (수업 끝 알림: 1·3·5·10·15분 전) · fixWeek { week }   (이번 주 시간표를 앞으로 계속 쓰기)
+ *   saveRows { rows } · saveAlertLead { lead }  (수업 끝 알림: 1~15분 전) · fixWeek { week }   (이번 주 시간표를 앞으로 계속 쓰기)
  *   arrive(선택): 수업 시각과 다른 실제 도착 시각
  */
 export async function POST(req: NextRequest) {

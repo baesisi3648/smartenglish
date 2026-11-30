@@ -12,7 +12,7 @@ export { normalizeWeek, weekStartOf };
  * - tt_overrides: 이번 주만 바뀐 것 — 그 주 월요일 + 요일 + 시각(null = 그날 쉼)
  *     평소 등원이 있는 요일: 시각 = 시간 변경, null = 쉼 / 평소 등원이 없는 요일: 시각 = 추가 등원
  *     from_weekday: 다른 요일에서 옮겨 온 등원이면 원래 요일 (되돌리기 때 두 칸을 함께 되돌림)
- * - tt_settings: 화면 설정 (시간 칸 목록, 수업 끝 알림을 몇 분 전에 울릴지)
+ * - tt_settings: 화면 설정 (시간 칸 목록, 수업 끝 알림을 몇 분 전에 울릴지: 1~15분)
  * - tt_students.duration: 학생별 수업시간(분, 없으면 null) — 출결과는 별개
  * - tt_attend: '출석!' 기록 — 하루에 한 번, 누른 시각(한국 시간). 끝나기 10분 전 알림의 기준
  * 한 번의 변경(옮기기 등)에 필요한 쓰기는 모두 한 트랜잭션으로 저장한다 (중간에 실패해도 반쪽 저장 없음).
@@ -394,7 +394,7 @@ export async function fixWeek(week: string) {
 }
 
 /** 수업 끝 알림: 끝나기 몇 분 전에 울릴지 (모든 학생 공통) */
-export const ALERT_LEADS = [1, 3, 5, 10, 15];
+export const ALERT_LEADS = Array.from({ length: 15 }, (_, i) => i + 1); // 1~15분 전
 export const DEFAULT_ALERT_LEAD = 10;
 export const cleanAlertLead = (v: unknown): number | null => (typeof v === "number" && ALERT_LEADS.includes(v) ? v : null);
 

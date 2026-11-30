@@ -13,7 +13,7 @@ import { MAX_BULK_ROWS, parseBulk } from "./parse-bulk";
  * - 왼쪽 시간 칸은 ⚙️ 시간 칸에서 직접 정한다
  * - 이름에 마우스를 올리면 메모·수업시간 말풍선
  * - 오늘 온 아이는 이름 클릭 → 출석! → (출석 시각 + 수업시간 − N분)에 소리·알림 (이 화면을 켜 둔 동안)
- *   N = ⏰ 알림에서 고른 값 (1·3·5·10·15분, 모든 학생 공통, DB에 저장)
+ *   N = ⏰ 알림 설정에서 고른 값 (1~15분, 모든 학생 공통, DB에 저장)
  */
 
 const DAYS: Weekday[] = [1, 2, 3, 4, 5];
@@ -37,7 +37,7 @@ const fromMin = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0
 /** 90 → "1시간 30분" */
 const durText = (m: number) => [Math.floor(m / 60) ? `${Math.floor(m / 60)}시간` : "", m % 60 ? `${m % 60}분` : ""].filter(Boolean).join(" ");
 /** 수업 끝 알림을 몇 분 전에 울릴지 (서버 ALERT_LEADS와 같게) */
-const ALERT_LEADS = [1, 3, 5, 10, 15];
+const ALERT_LEADS = Array.from({ length: 15 }, (_, i) => i + 1); // 1~15분 전
 const DURATIONS = [30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 150, 180];
 /** 한국 시각 지금: 오늘 날짜 + 하루 중 몇 분째 */
 const kstNow = () => {
@@ -324,7 +324,7 @@ export default function TimetableClient({
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
             <label className="flex items-center gap-1 rounded-full bg-white py-1 pr-2 pl-3 text-sm font-bold text-hb-navy ring-1 ring-line" title="수업 끝나기 몇 분 전에 알릴지 (모든 학생 공통)">
-              ⏰ 알림
+              ⏰ 알림 설정
               <select
                 value={lead}
                 disabled={busy}
@@ -502,7 +502,7 @@ export default function TimetableClient({
           </table>
         </div>
         <p className="no-print text-xs text-ink-soft">
-          칸 오른쪽 위 숫자 = 그 시간 등원 인원 (정원 {capacity}명을 넘으면 빨간색) · 학생 시각은 같거나 바로 앞 시간 칸에 들어가요 (예: 2:40 → 2시 칸) · 파란 점 = 메모 있음 (마우스를 올리면 보여요) · 끝나기 {lead}분 전 알림(⏰에서 바꾸기)은 이 화면을 켜 둔 동안 울려요.
+          칸 오른쪽 위 숫자 = 그 시간 등원 인원 (정원 {capacity}명을 넘으면 빨간색) · 학생 시각은 같거나 바로 앞 시간 칸에 들어가요 (예: 2:40 → 2시 칸) · 파란 점 = 메모 있음 (마우스를 올리면 보여요) · 끝나기 {lead}분 전 알림(⏰ 알림 설정에서 바꾸기)은 이 화면을 켜 둔 동안 울려요.
         </p>
 
         {showStudents && (
