@@ -12,7 +12,7 @@ export { normalizeWeek, weekStartOf };
  * - tt_overrides: 이번 주만 바뀐 것 — 그 주 월요일 + 요일 + 시각(null = 그날 쉼)
  *     평소 등원이 있는 요일: 시각 = 시간 변경, null = 쉼 / 평소 등원이 없는 요일: 시각 = 추가 등원
  *     from_weekday: 다른 요일에서 옮겨 온 등원이면 원래 요일 (되돌리기 때 두 칸을 함께 되돌림)
- * - tt_settings: 화면 설정 (시간 칸 목록)
+ * - tt_settings: 화면 설정 (시간 칸 목록, 수업 끝 알림을 몇 분 전에 울릴지)
  * - tt_students.duration: 학생별 수업시간(분, 없으면 null) — 출결과는 별개
  * - tt_attend: '출석!' 기록 — 하루에 한 번, 누른 시각(한국 시간). 끝나기 10분 전 알림의 기준
  * 한 번의 변경(옮기기 등)에 필요한 쓰기는 모두 한 트랜잭션으로 저장한다 (중간에 실패해도 반쪽 저장 없음).
@@ -25,7 +25,7 @@ export type Slot = { studentId: number; weekday: Weekday; time: string; arrive: 
 export type Override = { studentId: number; weekday: Weekday; time: string | null; arrive: string | null; fromWeekday: Weekday | null };
 /** 출석 기록: day = 날짜(YYYY-MM-DD), at = 누른 시각("HH:MM", 한국 시간) */
 export type Attend = { studentId: number; day: string; at: string };
-export type WeekData = { week: string; students: Student[]; regular: Slot[]; overrides: Override[]; rows: string[]; attend: Attend[] };
+export type WeekData = { week: string; students: Student[]; regular: Slot[]; overrides: Override[]; rows: string[]; attend: Attend[]; alertLead: number };
 
 /** 시간표 왼쪽 시간 칸 기본값: 1시~7시 */
 export const DEFAULT_ROWS = ["13:00", "14:00", "15:00", "16:00", "17:00", "18:00", "19:00"];
@@ -132,13 +132,14 @@ export async function getWeek(week: string): Promise<WeekData> {
     sql`SELECT r.student_id, r.weekday, r.time, r.arrive FROM tt_regular r JOIN tt_students s ON s.id = r.student_id WHERE s.active`,
     sql`SELECT o.student_id, o.weekday, o.time, o.arrive, o.from_weekday FROM tt_overrides o JOIN tt_students s ON s.id = o.student_id
         WHERE s.active AND o.week_start = ${week}`,
-    sql`SELECT value FROM tt_settings WHERE key = 'rows'`,
+    sql`SELECT key, value FROM tt_settings WHERE key IN ('rows', 'alertLead')`,
     // 그 주(월~금) 출석 + 오늘 출석 (다른 주를 보고 있어도 오늘 알림은 울리게)
     sql`SELECT a.student_id, to_char(a.day, 'YYYY-MM-DD') AS day, to_char(a.at AT TIME ZONE 'Asia/Seoul', 'HH24:MI') AS at
         FROM tt_attend a JOIN tt_students s ON s.id = a.student_id
         WHERE s.active AND (a.day BETWEEN ${week}::date AND ${week}::date + 4 OR a.day = (now() AT TIME ZONE 'Asia/Seoul')::date)`,
   ]);
-  const saved = settings[0]?.value;
+  const saved = settings.find((r) => r.key === 'rows')?.value;
+  const lead = cleanAlertLead(settings.find((r) => r.key === 'alertLead')?.value);
   return {
     week,
     students: students.map((r) => ({ id: r.id as number, name: r.name as string, note: r.note as string, duration: (r.duration as number | null) ?? null })),
@@ -152,6 +153,7 @@ export async function getWeek(week: string): Promise<WeekData> {
       fromWeekday: (r.from_weekday as Weekday | null) ?? null,
     })),
     rows: Array.isArray(saved) && saved.length && saved.every(isClock) ? (saved as string[]) : DEFAULT_ROWS,
+    alertLead: lead ?? DEFAULT_ALERT_LEAD,
   };
 }
 
@@ -389,6 +391,17 @@ export async function fixWeek(week: string) {
         ON CONFLICT (student_id, weekday) DO UPDATE SET time = EXCLUDED.time, arrive = EXCLUDED.arrive`,
     sql`DELETE FROM tt_overrides WHERE week_start = ${week}`,
   ]);
+}
+
+/** 수업 끝 알림: 끝나기 몇 분 전에 울릴지 (모든 학생 공통) */
+export const ALERT_LEADS = [1, 3, 5, 10, 15];
+export const DEFAULT_ALERT_LEAD = 10;
+export const cleanAlertLead = (v: unknown): number | null => (typeof v === "number" && ALERT_LEADS.includes(v) ? v : null);
+
+export async function saveAlertLead(lead: number) {
+  await ensureSchema();
+  await db()`INSERT INTO tt_settings (key, value) VALUES ('alertLead', ${JSON.stringify(lead)}::jsonb)
+    ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`;
 }
 
 /** 시간표 왼쪽 시간 칸 저장 (정렬·중복 제거) */

@@ -6,6 +6,7 @@ import {
   addVisit,
   bulkAdd,
   checkIn,
+  cleanAlertLead,
   cleanDuration,
   cleanName,
   cleanNote,
@@ -20,6 +21,7 @@ import {
   removeStudent,
   restore,
   saveInfo,
+  saveAlertLead,
   saveRows,
   saveStudent,
   skipOnce,
@@ -57,7 +59,7 @@ function slotsOf(v: unknown): Slots | null {
  *   moveOnce / moveWeekly { studentId, week, from, to, time }      이번 주만 / 매주 옮기기·시간 바꾸기
  *   addVisit { studentId, week, weekday, time, weekly }             빈 요일에 넣기
  *   skipOnce / restore / removeRegularDay { studentId, week, weekday }
- *   saveRows { rows } · fixWeek { week }   (이번 주 시간표를 앞으로 계속 쓰기)
+ *   saveRows { rows } · saveAlertLead { lead }  (수업 끝 알림: 1·3·5·10·15분 전) · fixWeek { week }   (이번 주 시간표를 앞으로 계속 쓰기)
  *   arrive(선택): 수업 시각과 다른 실제 도착 시각
  */
 export async function POST(req: NextRequest) {
@@ -157,6 +159,12 @@ export async function POST(req: NextRequest) {
       case "saveRows": {
         const rows = Array.isArray(b.rows) ? b.rows.filter(isTime) : [];
         await saveRows(rows);
+        break;
+      }
+      case "saveAlertLead": {
+        const lead = cleanAlertLead(b.lead);
+        if (lead === null) return fail(400, "INVALID_LEAD", "알림 시간이 올바르지 않습니다.");
+        await saveAlertLead(lead);
         break;
       }
       default:

@@ -12,7 +12,8 @@ import { MAX_BULK_ROWS, parseBulk } from "./parse-bulk";
  * - 바꿀 때마다 "이번 주만"(다음 주엔 평소대로) / "매주"(평소 시간 변경) 중 고른다
  * - 왼쪽 시간 칸은 ⚙️ 시간 칸에서 직접 정한다
  * - 이름에 마우스를 올리면 메모·수업시간 말풍선
- * - 오늘 온 아이는 이름 클릭 → 출석! → (출석 시각 + 수업시간 − 10분)에 소리·알림 (이 화면을 켜 둔 동안)
+ * - 오늘 온 아이는 이름 클릭 → 출석! → (출석 시각 + 수업시간 − N분)에 소리·알림 (이 화면을 켜 둔 동안)
+ *   N = ⏰ 알림에서 고른 값 (1·3·5·10·15분, 모든 학생 공통, DB에 저장)
  */
 
 const DAYS: Weekday[] = [1, 2, 3, 4, 5];
@@ -35,6 +36,8 @@ const toMin = (t: string) => hourOf(t) * 60 + Number(t.slice(3));
 const fromMin = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 /** 90 → "1시간 30분" */
 const durText = (m: number) => [Math.floor(m / 60) ? `${Math.floor(m / 60)}시간` : "", m % 60 ? `${m % 60}분` : ""].filter(Boolean).join(" ");
+/** 수업 끝 알림을 몇 분 전에 울릴지 (서버 ALERT_LEADS와 같게) */
+const ALERT_LEADS = [1, 3, 5, 10, 15];
 const DURATIONS = [30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 150, 180];
 /** 한국 시각 지금: 오늘 날짜 + 하루 중 몇 분째 */
 const kstNow = () => {
@@ -199,35 +202,36 @@ export default function TimetableClient({
       window.clearInterval(id);
     };
   }, []);
-  /** 끝나기 10분 전 알림 (확인을 누를 때까지 화면에 남음) */
-  const [alerts, setAlerts] = useState<{ key: string; name: string; end: string }[]>([]);
+  /** 끝나기 N분 전 알림 (확인을 누를 때까지 화면에 남음) */
+  const lead = data.alertLead;
+  const [alerts, setAlerts] = useState<{ key: string; name: string; end: string; lead: number }[]>([]);
   const alerted = useRef(new Set<string>());
   useEffect(() => {
     if (!clock) return;
-    const due: { key: string; name: string; end: string }[] = [];
+    const due: { key: string; name: string; end: string; lead: number }[] = [];
     for (const a of data.attend) {
       const s = data.students.find((x) => x.id === a.studentId);
       if (a.day !== clock.day || !s?.duration) continue;
       const end = toMin(a.at) + s.duration;
-      if (clock.min < end - 10 || clock.min > end + 20) continue; // 끝난 지 20분 넘었으면 울리지 않음
-      const key = `tt-alert-${a.studentId}-${a.day}-${a.at}-${s.duration}`;
+      if (clock.min < end - lead || clock.min > end + 20) continue; // 끝난 지 20분 넘었으면 울리지 않음
+      const key = `tt-alert-${a.studentId}-${a.day}-${a.at}-${s.duration}-${lead}`;
       if (alerted.current.has(key) || seenAlert(key)) continue;
       alerted.current.add(key);
-      due.push({ key, name: s.name, end: fromMin(end) });
+      due.push({ key, name: s.name, end: fromMin(end), lead });
     }
     if (!due.length) return;
     ring();
     try {
       if ("Notification" in window && Notification.permission === "granted") {
         // 아이 이름은 운영체제 알림(잠금 화면 등)에 띄우지 않는다 — 이름은 스튜디오 화면 안에서만
-        new Notification("⏰ 수업 끝나기 10분 전", { body: `${due.length}명 곧 끝나요. 스튜디오 화면을 확인해 주세요.` });
+        new Notification(`⏰ 수업 끝나기 ${lead}분 전`, { body: `${due.length}명 곧 끝나요. 스튜디오 화면을 확인해 주세요.` });
       }
     } catch {
       /* 알림을 못 띄워도 화면 알림은 뜸 */
     }
     // (취소하지 않음: 한 번 울린 알림은 꼭 화면에 남긴다)
     window.setTimeout(() => setAlerts((x) => [...x, ...due]), 0);
-  }, [clock, data]);
+  }, [clock, data, lead]);
   /** 이름 위 말풍선 (표 밖에 띄워 잘리지 않게) */
   const [tip, setTip] = useState<{ x: number; y: number; title: string; lines: string[] } | null>(null);
 
@@ -319,6 +323,21 @@ export default function TimetableClient({
             </button>
           </div>
           <div className="flex flex-wrap items-center gap-1.5">
+            <label className="flex items-center gap-1 rounded-full bg-white py-1 pr-2 pl-3 text-sm font-bold text-hb-navy ring-1 ring-line" title="수업 끝나기 몇 분 전에 알릴지 (모든 학생 공통)">
+              ⏰ 알림
+              <select
+                value={lead}
+                disabled={busy}
+                onChange={(e) => void save({ action: "saveAlertLead", lead: Number(e.target.value) })}
+                className="rounded-full bg-transparent py-0.5 text-sm font-bold"
+              >
+                {ALERT_LEADS.map((m) => (
+                  <option key={m} value={m}>
+                    끝나기 {m}분 전
+                  </option>
+                ))}
+              </select>
+            </label>
             <button type="button" onClick={() => setEditor({ kind: "rows" })} className="rounded-full bg-white px-4 py-1.5 text-sm font-bold text-hb-navy ring-1 ring-line">
               ⚙️ 시간 칸
             </button>
@@ -403,14 +422,14 @@ export default function TimetableClient({
                             const dur = e.student.duration;
                             const att = e.status !== "off" ? attendOf(e.student.id, dayIso(e.weekday)) : undefined;
                             const endMin = att && dur ? toMin(att.at) + dur : null;
-                            // 출석한 아이: 수업 중(초록) → 끝나기 10분 전(주황) → 끝(흐리게)
+                            // 출석한 아이: 수업 중(초록) → 끝나기 N분 전(주황) → 끝(흐리게)
                             const phase = !att
                               ? null
                               : !clock || clock.day < att.day
                                 ? "in"
                                 : clock.day > att.day || (endMin !== null && clock.min >= endMin)
                                   ? "done"
-                                  : endMin !== null && clock.min >= endMin - 10
+                                  : endMin !== null && clock.min >= endMin - lead
                                     ? "soon"
                                     : "in";
                             const tipLines = [
@@ -483,7 +502,7 @@ export default function TimetableClient({
           </table>
         </div>
         <p className="no-print text-xs text-ink-soft">
-          칸 오른쪽 위 숫자 = 그 시간 등원 인원 (정원 {capacity}명을 넘으면 빨간색) · 학생 시각은 같거나 바로 앞 시간 칸에 들어가요 (예: 2:40 → 2시 칸) · 파란 점 = 메모 있음 (마우스를 올리면 보여요) · 끝나기 10분 전 알림은 이 화면을 켜 둔 동안 울려요.
+          칸 오른쪽 위 숫자 = 그 시간 등원 인원 (정원 {capacity}명을 넘으면 빨간색) · 학생 시각은 같거나 바로 앞 시간 칸에 들어가요 (예: 2:40 → 2시 칸) · 파란 점 = 메모 있음 (마우스를 올리면 보여요) · 끝나기 {lead}분 전 알림(⏰에서 바꾸기)은 이 화면을 켜 둔 동안 울려요.
         </p>
 
         {showStudents && (
@@ -507,7 +526,7 @@ export default function TimetableClient({
           {alerts.map((a) => (
             <div key={a.key} className="flex items-center justify-between gap-3 rounded-2xl bg-orange-500 px-5 py-3.5 text-white shadow-2xl ring-4 ring-orange-200">
               <span className="text-base">
-                ⏰ <b>{a.name}</b> — {short(a.end)}에 수업 끝 (10분 전)
+                ⏰ <b>{a.name}</b> — {short(a.end)}에 수업 끝 ({a.lead}분 전)
               </span>
               <button type="button" onClick={() => setAlerts((x) => x.filter((y) => y.key !== a.key))} className="shrink-0 rounded-full bg-white px-3 py-1 text-sm font-bold text-orange-700">
                 확인
@@ -553,6 +572,7 @@ export default function TimetableClient({
                 onStudent={(s) => setEditor({ kind: "student", student: s })}
                 isToday={!!clock && dayIso(editor.entry.weekday) === clock.day}
                 att={attendOf(editor.entry.student.id, dayIso(editor.entry.weekday))}
+                lead={lead}
               />
             )}
             {editor.kind === "add" && <AddEditor {...editor} data={data} entries={entries} busy={busy} save={save} />}
@@ -762,7 +782,7 @@ function askNotify() {
  * 출석 칸: [출석!] = 지금 시각. 이미 와 있던 학생은 "시각 직접 넣기"로 지난 시각(1분 단위)을 넣는다.
  * 출석한 뒤에도 "시각 고치기"로 바꿀 수 있다 (오늘만).
  */
-function AttendBox({ sid, dur, att, isToday, busy, save }: { sid: number; dur: number | null; att?: Attend; isToday: boolean; busy: boolean; save: Save }) {
+function AttendBox({ sid, dur, att, isToday, busy, save, lead }: { sid: number; dur: number | null; att?: Attend; isToday: boolean; busy: boolean; save: Save; lead: number }) {
   const nowHM = () => fromMin(kstNow().min);
   const [manual, setManual] = useState(false);
   const [at, setAt] = useState(att?.at ?? nowHM());
@@ -807,10 +827,10 @@ function AttendBox({ sid, dur, att, isToday, busy, save }: { sid: number; dur: n
             {attEnd !== null ? (
               <>
                 {" "}
-                · <b>{short(fromMin(attEnd))}</b> 끝 <span className="text-xs">({short(fromMin(attEnd - 10))}에 알림)</span>
+                · <b>{short(fromMin(attEnd))}</b> 끝 <span className="text-xs">({short(fromMin(attEnd - lead))}에 알림)</span>
               </>
             ) : (
-              <span className="block text-xs">수업시간을 정해 두면 끝나기 10분 전에 알려 드려요 (아래 메모·수업시간)</span>
+              <span className="block text-xs">수업시간을 정해 두면 끝나기 {lead}분 전에 알려 드려요 (아래 메모·수업시간)</span>
             )}
           </span>
           {isToday && (
@@ -871,6 +891,7 @@ function EntryEditor({
   onStudent,
   isToday,
   att,
+  lead,
 }: {
   entry: Entry;
   toDay?: Weekday;
@@ -881,6 +902,7 @@ function EntryEditor({
   onStudent: (s: Student) => void;
   isToday: boolean;
   att?: Attend;
+  lead: number;
 }) {
   const [day, setDay] = useState<Weekday>(toDay ?? entry.weekday);
   const [time, setTime] = useState(toTime ?? entry.time);
@@ -914,7 +936,7 @@ function EntryEditor({
       </div>
 
       {((isToday && entry.status !== "off") || att) && (
-        <AttendBox key={att?.at ?? "none"} sid={sid} dur={dur} att={att} isToday={isToday} busy={busy} save={save} />
+        <AttendBox key={att?.at ?? "none"} sid={sid} dur={dur} att={att} isToday={isToday} busy={busy} save={save} lead={lead} />
       )}
 
       <DayTime day={day} time={time} setDay={setDay} setTime={setTime} />
