@@ -13,14 +13,15 @@ import {
   MONTHLY,
   monthName,
   weekRange,
-  NEIGHBOR_VIEWS_90D,
+  NEIGHBOR_VISITORS,
   PEAK_TIME,
   BLOCKED_KEYWORDS,
   POSTS_IN_RANGE,
   SOURCES,
   SOURCE_PERIODS,
-  TOP_POSTS_OCT,
-  TOP_POSTS_OCT_TOTAL,
+  TOP_POSTS,
+  TOP_POSTS_MONTH,
+  TOP_POSTS_TOTAL,
   dailySeries,
 } from "@/studio/report-data";
 import { DailyChart, MonthlyBars } from "./charts";
@@ -56,19 +57,20 @@ async function Report() {
   const total90 = sum(views);
   const lastWeek = sum(views.slice(-7));
   const prevWeek = sum(views.slice(-14, -7));
-  const nov = MONTHLY[MONTHLY.length - 1].views;
-  const oct = MONTHLY[MONTHLY.length - 2].views;
   const searchShare = SOURCE_PERIODS.map((_, i) =>
     Math.round(SOURCES.filter((s) => s.search).reduce((a, s) => a + s.values[i], 0)),
   );
-  const top = [...daily].sort((a, b) => b.views - a.views).slice(0, 4);
   const kv = (kw: string) => KEYWORD_VOLUMES.find((k) => k.kw === kw)!;
   const vol = (k: { pc: number | null; mobile: number | null }) => (k.pc ?? 0) + (k.mobile ?? 0);
   const academy = kv("의왕영어학원");
   const school = kv("덕장중");
   const brand = kv("스마트해법영어");
-  const curM = MONTHLY[MONTHLY.length - 1];
-  const octM = MONTHLY[MONTHLY.length - 2];
+  // 비교는 다 끝난 달끼리 (진행 중인 달은 막대에만 표시)
+  const done = MONTHLY.filter((m) => !m.untilDay);
+  const curM = done[done.length - 1];
+  const octM = done[done.length - 2];
+  const nov = curM.views;
+  const oct = octM.views;
   const curName = monthName(curM.label);
   const prevName = monthName(octM.label);
   const ym = (label: string) => `20${label.replace(".", "-")}`;
@@ -77,7 +79,7 @@ async function Report() {
 
   const tiles = [
     {
-      label: `${curName} 조회수${curM.untilDay ? ` (${curM.untilDay}일까지)` : ""}`,
+      label: `${curName} 조회수`,
       value: `${fmt(nov)}회`,
       note: <span className="font-bold text-emerald-700">{prevName} 전체 {oct}회의 {(nov / oct).toFixed(1)}배</span>,
     },
@@ -92,28 +94,35 @@ async function Report() {
       note: <span>{SOURCE_PERIODS[2]} · {SOURCE_PERIODS[0]} {searchShare[0]}%</span>,
     },
     {
-      label: "이웃이 본 조회",
-      value: `${NEIGHBOR_VIEWS_90D}회`,
-      note: <span>90일 조회 {fmt(total90)}회 중</span>,
+      label: `${NEIGHBOR_VISITORS.month} 이웃 방문자`,
+      value: `${NEIGHBOR_VISITORS.neighbors}명`,
+      note: <span>순방문자 {NEIGHBOR_VISITORS.visitors}명 중 · 90일 조회 {fmt(total90)}회</span>,
     },
   ];
 
-  const novTop = top.filter((d) => d.date.startsWith(ym(curM.label)));
+  // 글 올린 날 ±1일 중 조회가 많았던 날 (글과 상관없는 튀는 날은 빼고)
+  const nearPost = (i: number) => daily.slice(Math.max(0, i - 1), i + 2).some((d) => d.post);
+  const postDays = daily
+    .map((d, i) => ({ ...d, near: nearPost(i) }))
+    .filter((d) => d.near)
+    .sort((a, b) => b.views - a.views)
+    .slice(0, 4);
+  const place = SOURCES.find((s) => s.label.includes("플레이스"))!.values;
   const insights: { icon: string; head: string; body: string }[] = [
     {
       icon: "📈",
       head: `${curName} 조회수, ${prevName}의 ${(nov / oct).toFixed(1)}배`,
-      body: `${curM.untilDay ? `${curM.untilDay}일까지 ` : ""}${nov}회 (${prevName} ${oct}회 · 순방문자 ${octM.visitors}명). 글 수는 ${octPosts}편 → ${novPosts}편으로 같고, 11월 글엔 학교 이름이 들어갔어요.`,
+      body: `${nov}회 (${prevName} ${oct}회). 순방문자 ${octM.visitors}명 → ${curM.visitors}명. 글은 ${octPosts}편 → ${novPosts}편, 제목에 학교·동네 이름을 넣었어요.`,
     },
     {
       icon: "📝",
       head: "글 올린 날 전후로 조회가 몰려요",
-      body: `${novTop.map((d) => `${d.label} ${d.views}회`).join(" · ")}. 글이 없던 주는 일주일 2회 → 주 2회 꾸준히.`,
+      body: `${postDays.map((d) => `${d.label} ${d.views}회`).join(" · ")}. 글이 없는 날은 0~3회 → 주 2회 꾸준히.`,
     },
     {
       icon: "🔎",
-      head: "검색 유입은 아직 '학원 이름' 위주",
-      body: `검색 비율 ${searchShare[0]}% → ${searchShare[2]}%. 새 학부모를 데려오는 동네·학교 검색을 늘려야 해요.`,
+      head: `검색 유입이 ${searchShare[1]}% → ${searchShare[2]}%로 늘었어요`,
+      body: `${SOURCE_PERIODS[2]} 검색어 8개 중 동네·학교 검색이 4개('백운호수 중학교 영어 교과서', '백운동 영어' 등). 제목에 학교 이름을 넣은 12/1 글이 올라간 주예요.`,
     },
     {
       icon: "🔤",
@@ -123,17 +132,17 @@ async function Report() {
     {
       icon: "🏫",
       head: `'${school.kw}'은 광고 없는 기회 검색어`,
-      body: `월 ${vol(school)}회, 광고 0개라 블로그가 바로 보여요. 덕장중 분석 글이 최근 주 1위. (${BLOCKED_KEYWORDS.join(", ")}는 광고 금지어라 검색량만 안 나옴)`,
+      body: `월 ${vol(school)}회, 광고 0개라 블로그가 바로 보여요. 덕장중 분석 글이 ${TOP_POSTS_MONTH} 조회 2위. (${BLOCKED_KEYWORDS.join(", ")}는 광고 금지어라 검색량만 안 나옴)`,
     },
     {
       icon: "📍",
-      head: "지도 → 블로그 유입 13~19%",
-      body: "'청계동 영어학원' 지도 검색 → 플레이스 → 블로그. 플레이스에 새 글이 보이게 유지하세요.",
+      head: `지도 → 블로그 유입 ${Math.round(Math.min(...place))}~${Math.round(Math.max(...place))}%`,
+      body: "학원 플레이스(PC·모바일)의 블로그 탭에서 꾸준히 넘어와요. 플레이스에 새 글이 보이게 유지하세요.",
     },
     {
       icon: "🎃",
       head: "시즌 글은 해마다 다시 읽혀요",
-      body: "10월 검색 유입의 절반이 할로윈. 작년 할러윈 글이 올해 10월 2위 → 크리스마스·겨울방학 글을 미리.",
+      body: "11월에도 7월 '여름방학 이벤트' 글 8회, 5월 '어린이 날' 글 4회. 겨울방학·새 학년 글을 미리 올려 두면 내년에도 읽혀요.",
     },
     {
       icon: "🕑",
@@ -142,7 +151,7 @@ async function Report() {
     },
     {
       icon: "👥",
-      head: `이웃 조회 ${fmt(total90)}회 중 ${NEIGHBOR_VIEWS_90D}회`,
+      head: `${NEIGHBOR_VISITORS.month} 방문자 ${NEIGHBOR_VISITORS.visitors}명 중 이웃 ${NEIGHBOR_VISITORS.neighbors}명`,
       body: "새 글 알림 유입이 거의 없어요. 재원생 학부모께 이웃 추가 부탁, 글 링크 카톡 공유.",
     },
   ];
@@ -208,7 +217,7 @@ async function Report() {
         </section>
 
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-          <Panel title="월별 조회수" sub="최근 14개월">
+          <Panel title="월별 조회수" sub={`최근 ${MONTHLY.length}개월`}>
             <MonthlyBars data={MONTHLY} />
           </Panel>
           <Panel title="어디서 들어왔나요" sub="유입 경로 비율 (%)">
@@ -315,9 +324,9 @@ async function Report() {
             </p>
           </Panel>
 
-          <Panel title="10월에 많이 읽힌 글" sub={`조회수 순위 · 1회 이상 읽힌 글 ${TOP_POSTS_OCT_TOTAL}편`}>
+          <Panel title={`${TOP_POSTS_MONTH}에 많이 읽힌 글`} sub={`조회수 순위 · 1회 이상 읽힌 글 ${TOP_POSTS_TOTAL}`}>
             <ol className="divide-y divide-line">
-              {TOP_POSTS_OCT.map((p, i) => (
+              {TOP_POSTS.map((p, i) => (
                 <li key={p.title} className="flex items-center gap-3 py-2">
                   <span className="grid size-7 shrink-0 place-items-center rounded-full bg-bg-soft text-xs font-bold text-hb-navy">
                     {i + 1}

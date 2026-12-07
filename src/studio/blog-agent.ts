@@ -11,11 +11,12 @@ import {
   BLOCKED_KEYWORDS,
   KEYWORD_VOLUMES,
   MONTHLY,
-  NEIGHBOR_VIEWS_90D,
+  NEIGHBOR_VISITORS,
   PEAK_TIME,
   SOURCES,
   SOURCE_PERIODS,
-  TOP_POSTS_OCT,
+  TOP_POSTS,
+  TOP_POSTS_MONTH,
   dailySeries,
   monthName,
 } from "./report-data";
@@ -79,11 +80,12 @@ const DATA_TOOLS = {
         `월별 조회수(순방문자): ${months}`,
         `최근 1주 ${sum(views.slice(-7))}회, 그 전 주 ${sum(views.slice(-14, -7))}회, 그 전 주 ${sum(views.slice(-21, -14))}회`,
         `조회 많은 날: ${top.map((t) => `${t.label} ${t.views}회${t.post ? `(글: ${t.post})` : ""}`).join(" / ")}`,
-        `90일 조회 ${sum(views)}회 중 이웃 조회 ${NEIGHBOR_VIEWS_90D}회`,
+        `90일 조회 ${sum(views)}회 · ${NEIGHBOR_VISITORS.month} 순방문자 ${NEIGHBOR_VISITORS.visitors}명 중 이웃 ${NEIGHBOR_VISITORS.neighbors}명`,
         `많이 보는 시간: ${PEAK_TIME}`,
-        `10월 많이 읽힌 글: ${TOP_POSTS_OCT.slice(0, 4).map((p) => `${p.title}(${p.views}회, ${p.written} 작성)`).join(" / ")}`,
+        `${TOP_POSTS_MONTH} 많이 읽힌 글: ${TOP_POSTS.slice(0, 4).map((p) => `${p.title}(${p.views}회, ${p.written} 작성)`).join(" / ")}`,
       ].join("\n");
-      return { text, summary: `${monthName(MONTHLY[MONTHLY.length - 1].label)} ${MONTHLY[MONTHLY.length - 1].views}회 · 최근 1주 ${sum(views.slice(-7))}회 · 피크 ${PEAK_TIME}` };
+      const lastM = MONTHLY[MONTHLY.length - 1];
+      return { text, summary: `${monthName(lastM.label)} ${lastM.views}회${lastM.untilDay ? `(${lastM.untilDay}일까지)` : ""} · 최근 1주 ${sum(views.slice(-7))}회 · 피크 ${PEAK_TIME}` };
     },
   },
   search_terms: {
