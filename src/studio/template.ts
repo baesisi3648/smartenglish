@@ -42,6 +42,9 @@ export type FinalPost = {
   body: string;
   tags: string[];
   notes: string;
+  /** AI가 고른 표지 문구 — coverFor(이 문구를 만든 제목)와 지금 제목이 같을 때만 화면이 쓴다 */
+  cover?: { text: string; hl: boolean }[];
+  coverFor?: string;
 };
 
 /** 제목 끝 괄호 키워드를 지정 키워드로 맞춤 (AI가 붙인 괄호는 떼어 냄) */
@@ -81,5 +84,5 @@ export function assemble(draft: Draft, keywords: string[]): FinalPost {
   const extra = draft.tags.map(norm).filter(Boolean);
   // 네이버 블로그 태그는 최대 30개 — 선택 키워드를 고정 태그보다 우선
   const tags = [...new Set([...kwTags, ...BASE_TAGS, ...extra])].slice(0, 30);
-  return { title, body, tags, notes: draft.notes };
+  return { title, body, tags, notes: draft.notes, ...(draft.cover ? { cover: draft.cover, coverFor: title } : {}) };
 }

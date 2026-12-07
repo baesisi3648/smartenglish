@@ -192,9 +192,16 @@ ${
   "title": "제목 본문만 (키워드 괄호 제외, 25자 이내, 궁금증이나 성과가 드러나게)",
   "body": "본문 (줄바꿈은 \\n, 서식 표시 포함, 인사/감사/연락처/해시태그 제외, 900~1600자 — 예시 글과 비슷한 길이)",
   "tags": ["글 내용과 직접 관련된 태그 3~6개, # 없이"],
+  "cover": [{ "text": "블로그 표지 한 줄", "hl": false }],
   "notes": "원장님이 확인하거나 보충하면 좋을 점 (없으면 빈 문자열)"
 }
-\`\`\``;
+\`\`\`
+cover(블로그 표지 문구) 규칙:
+- 위 title의 글자를 순서 그대로 2~4줄로 나눕니다 (단어를 바꾸거나 빼거나 더하지 말 것). 한 줄은 공백 포함 12자 안팎.
+- 말이 자연스럽게 끊기는 자리에서 나누세요: 쉼표·물음표 뒤, 조사 뒤. "외운 / 아이가", "중학교 / 가서"처럼 꾸미는 말과 꾸밈받는 말, 한 덩어리 말을 떼지 마세요.
+- 가장 눈에 띄어야 할 핵심 명사구 1~2줄만 "hl": true (노란 띠). 노란 줄 두 개가 바로 붙지 않게.
+  예) 제목 "영어학원에서 한국사를 왜 배워요?!" → [{"text":"영어학원에서","hl":false},{"text":"한국사를","hl":true},{"text":"왜 배워요?!","hl":false}]
+  예) 제목 "초등 영어 문장 읽기, 어디서 시작할까요?" → [{"text":"초등 영어 문장 읽기","hl":true},{"text":"어디서 시작할까요?","hl":false}]`;
 }
 
 /** 초안 수정: 원장님이 자연어로 요청한 부분만 고친다 (새 사실은 요청·원래 입력에 있는 것만) */
@@ -245,7 +252,26 @@ ${clean(opts.instruction)}
 \`\`\``;
 }
 
-export type Draft = { title: string; body: string; tags: string[]; notes: string; /** 글 고치기: 바꾼 내용 요약 */ changes?: string[] };
+export type Draft = {
+  title: string;
+  body: string;
+  tags: string[];
+  notes: string;
+  /** 글 고치기: 바꾼 내용 요약 */
+  changes?: string[];
+  /** 표지 문구 (AI가 의미 단위로 나눈 줄 + 노란 띠) */
+  cover?: { text: string; hl: boolean }[];
+};
+
+/** 표지 문구: 1~5줄, 한 줄 24자까지. 형식이 틀리면 버리고 화면이 제목으로 나눈다 */
+function parseCover(v: unknown): Draft["cover"] {
+  if (!Array.isArray(v)) return undefined;
+  const lines = v
+    .map((l) => (l && typeof l === "object" ? (l as { text?: unknown; hl?: unknown }) : {}))
+    .map((l) => ({ text: String(l.text ?? "").replace(/[,，·]+$/, "").trim(), hl: l.hl === true }))
+    .filter((l) => l.text && l.text.length <= 24);
+  return lines.length >= 1 && lines.length <= 5 ? lines : undefined;
+}
 
 /** 에이전트 응답에서 JSON 초안을 추출 */
 export function parseDraft(text: string): Draft | null {
@@ -263,6 +289,7 @@ export function parseDraft(text: string): Draft | null {
           tags: Array.isArray(j.tags) ? j.tags.map(String) : [],
           notes: typeof j.notes === "string" ? j.notes : "",
           changes: Array.isArray(j.changes) ? j.changes.map(String).map((c: string) => c.trim().slice(0, 200)).filter(Boolean).slice(0, 6) : [],
+          cover: parseCover(j.cover),
         };
       }
     } catch {

@@ -17,33 +17,82 @@ const FONT_URL = "https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2001@1.1/G
 export function coverText(title: string) {
   const t = title
     .replace(/\[[^\]]*\]/g, " ")
-    .replace(/\s[|｜].*$/, " ")
+    .replace(/\s*[|｜].*$/, " ")
     .replace(/\s+/g, " ")
     .trim();
   return t || title.trim();
 }
 
-/** 제목을 2~4줄로 고르게 나누고, 2번째·4번째 줄을 노란 띠로 (원장님 표지와 같은 리듬) */
+/** AI가 고른 표지 문구가 제목 글자 그대로인지 (띄어쓰기·문장부호만 달라도 됨) — 아니면 쓰지 않는다 */
+export function coverMatchesTitle(lines: CoverLine[], title: string) {
+  const norm = (s: string) => s.replace(/[\s,，.?!~…·'"“”‘’]/g, "");
+  return lines.length > 0 && norm(lines.map((l) => l.text).join("")) === norm(coverText(title));
+}
+
+/** 쉼표·물음표처럼 문장이 끊기는 자리 */
+const PUNCT_END = /[,，?!.…~]$/;
+/** 조사·어미로 끝나는 단어 뒤는 자연스럽게 끊긴다 ("아이가 / 중학교", "영어학원에서 / 역사를") */
+const BREAK_OK = /(가|이|은|는|을|를|에|의|서|고|며|면|도|로|와|과|때|만|게|해|개|권|년)$/;
+/** 꾸며 주는 말 뒤는 끊지 않는다 ("외운 / 아이가", "준비하는 / 겨울방학") */
+const MODIFIER = /(하는|드는|지는|되는|있는|없는|가는|오는|주는|우는|던|운|한|된|할)$/;
+/** 노란 띠에서 빼는 줄: 서술어·조사로 끝나는 줄 (핵심 명사구에 강조가 가게) */
+const NOT_KEY = /(요|다|까|죠|가|이|은|는|을|를|에|의|서|고|며|면|도|로|와|과)$/;
+
+/**
+ * 제목을 1~4줄로 나누고 강조할 줄을 고른다 (원장님 표지처럼 의미 단위로).
+ * - 쉼표·물음표 뒤에서 끊고, 조사·어미 뒤에서 끊는 것을 좋아하고, 명사 사이("중학교 / 가서")는 피한다
+ * - 줄이 너무 길거나 너무 많아지면 감점 → 점수가 가장 낮은 나눔을 쓴다
+ * - 노란 띠: 명사로 끝나는 핵심 줄 ("[초등 영어 문장 읽기] / 어디서 시작할까요?")
+ */
 export function autoCoverLines(title: string): CoverLine[] {
-  const words = coverText(title).split(" ").filter(Boolean);
+  const words = coverText(title).split(" ").filter(Boolean).slice(0, 16);
   if (words.length === 0) return [{ text: "", hl: false }];
-  const len = (ws: string[]) => ws.join(" ").length;
-  const n = Math.max(1, Math.min(4, words.length, Math.ceil(len(words) / 8)));
-  // 줄 수 n으로 나눌 때 가장 긴 줄이 가장 짧아지는 끊는 자리 (단어 수가 적어 전부 시도해도 가볍다)
+  const text = (ws: string[]) => ws.join(" ").replace(/[,，·]+$/, "");
+  const cost = (lines: string[][]) => {
+    const lens = lines.map((l) => text(l).length);
+    const max = Math.max(...lens);
+    let c = max + Math.max(0, max - 11) * 3 + Math.max(0, lines.length - 2) * 2;
+    if (lines.length === 1 && max > 9) c += 10;
+    lines.forEach((l, i) => {
+      l.forEach((w, j) => {
+        const last = j === l.length - 1;
+        if (!last && PUNCT_END.test(w)) c += 6; // 줄 중간에 쉼표·물음표가 끼면 어색
+        if (last && i < lines.length - 1) c += PUNCT_END.test(w) ? -2 : MODIFIER.test(w) ? 6 : BREAK_OK.test(w) ? 0 : 4;
+      });
+    });
+    // 한 단어짜리 짧은 줄이 많으면 리듬이 깨진다
+    c += lines.filter((l) => text(l).length <= 2).length * 3;
+    return c;
+  };
   let best: string[][] = [words];
-  let bestMax = Infinity;
+  let bestCost = cost(best);
   const walk = (start: number, left: number, acc: string[][]) => {
     if (left === 1) {
       const lines = [...acc, words.slice(start)];
-      const max = Math.max(...lines.map(len));
-      if (max < bestMax) [best, bestMax] = [lines, max];
+      const c = cost(lines);
+      if (c < bestCost) [best, bestCost] = [lines, c];
       return;
     }
     for (let end = start + 1; end <= words.length - left + 1; end++) walk(end, left - 1, [...acc, words.slice(start, end)]);
   };
-  walk(0, n, []);
-  // 줄 끝 쉼표는 표지에서 어색하니 뗀다 ("겨울방학," → "겨울방학")
-  return best.map((ws, i) => ({ text: ws.join(" ").replace(/[,，·]+$/, ""), hl: best.length === 1 ? true : i % 2 === 1 }));
+  for (let n = 2; n <= Math.min(4, words.length); n++) walk(0, n, []);
+
+  const lines = best.map(text);
+  const n = lines.length;
+  if (n === 1) return [{ text: lines[0], hl: true }];
+  const key = (i: number) => !NOT_KEY.test(lines[i].replace(/[?!.,~…]+$/, ""));
+  const want = n >= 4 ? 2 : 1;
+  const order =
+    n <= 2
+      ? [...lines.keys()].filter(key).concat([1])
+      : [...lines.keys()].filter((i) => i > 0 && key(i)).concat([1, 3].filter((i) => i < n), key(0) ? [0] : []);
+  const hl = new Set<number>();
+  for (const i of order) {
+    if (hl.size >= want) break;
+    // 노란 띠가 바로 붙어 이어지지 않게
+    if (!hl.has(i - 1) && !hl.has(i + 1)) hl.add(i);
+  }
+  return lines.map((t, i) => ({ text: t, hl: hl.has(i) }));
 }
 
 let fontReady: Promise<void> | null = null;

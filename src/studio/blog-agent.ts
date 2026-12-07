@@ -43,7 +43,18 @@ export type AgentStep =
 
 export type Check = { ok: boolean; label: string; fix?: string; must: boolean };
 
-export type AgentDraft = { title: string; body: string; tags: string[]; notes: string; keywords: string[]; type: string; topic: string };
+export type AgentDraft = {
+  title: string;
+  body: string;
+  tags: string[];
+  notes: string;
+  keywords: string[];
+  type: string;
+  topic: string;
+  /** 표지 문구 (고쳐 쓰기로 제목이 바뀌면 화면이 제목으로 다시 나눔) */
+  cover?: { text: string; hl: boolean }[];
+  coverFor?: string;
+};
 
 type Ctx = {
   instruction: string;

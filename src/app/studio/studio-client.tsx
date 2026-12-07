@@ -23,7 +23,7 @@ import {
 import { changedLines, figuresOf, parseBody, toEditorHtml, toPlainText, type Span } from "@/studio/format";
 import { DEFAULT_OPENAI_MODEL, MAX_AI_IMAGES, OPENAI_KEY_PATTERN, OPENAI_MODELS } from "@/studio/openai-models";
 import { makeZip } from "@/studio/zip";
-import { autoCoverLines, coverPng, type CoverLine } from "@/studio/cover";
+import { autoCoverLines, coverMatchesTitle, coverPng, type CoverLine } from "@/studio/cover";
 import CoverMaker from "./cover-maker";
 import InstagramMaker from "./instagram-maker";
 
@@ -80,6 +80,9 @@ async function shrinkImage(file: File): Promise<File> {
 }
 type Result = {
   title: string;
+  /** AI가 글을 쓸 때 함께 고른 표지 문구 (coverFor = 그때 제목) */
+  cover?: CoverLine[];
+  coverFor?: string;
   body: string;
   tags: string[];
   notes: string;
@@ -375,7 +378,7 @@ export default function StudioClient({
       )) as {
         success: boolean;
         error: string;
-        data: { title: string; body: string; tags: string[]; notes: string; keywords: string[]; topic: string; agent: string };
+        data: { title: string; body: string; tags: string[]; notes: string; keywords: string[]; topic: string; agent: string; cover?: CoverLine[]; coverFor?: string };
       };
       if (!isCurrent(run.id)) return;
       if (!json.success) {
@@ -578,7 +581,13 @@ export default function StudioClient({
 
   const imageCount = result ? result.photos.length + figures.filter((f) => f.status === "done").length : 0;
   const coverLines = useMemo(
-    () => (result ? (coverEdit?.title === result.title ? coverEdit.lines : autoCoverLines(result.title)) : []),
+    () => {
+      if (!result) return [];
+      if (coverEdit?.title === result.title) return coverEdit.lines;
+      // AI가 고른 문구가 지금 제목 글자와 그대로 맞으면 쓰고, 아니면(제목을 고쳤거나 형식이 틀림) 규칙으로 나눈다
+      if (result.cover && result.coverFor === result.title && coverMatchesTitle(result.cover, result.title)) return result.cover;
+      return autoCoverLines(result.title);
+    },
     [result, coverEdit],
   );
   const selectedAgent = agents.find((a) => a.id === agent)!;
