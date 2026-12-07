@@ -25,6 +25,7 @@ import { DEFAULT_OPENAI_MODEL, MAX_AI_IMAGES, OPENAI_KEY_PATTERN, OPENAI_MODELS 
 import { makeZip } from "@/studio/zip";
 import { autoCoverLines, coverPng, type CoverLine } from "@/studio/cover";
 import CoverMaker from "./cover-maker";
+import InstagramMaker from "./instagram-maker";
 
 const noopSubscribe = () => () => {};
 /** 브라우저 저장값 읽기 (사생활 모드 등에서 실패하면 null) */
@@ -960,6 +961,7 @@ export default function StudioClient({
                 <p className="font-extrabold">{result.title}</p>
               </Out>
               <CoverMaker title={result.title} lines={coverLines} onChange={(lines) => setCoverEdit({ title: result.title, lines })} />
+              <InstagramMaker title={result.title} body={body} coverLines={coverLines} agent={agent} headers={byokHeaders} />
               <div className="rounded-xl bg-white p-4 ring-1 ring-line">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-bold text-ink-soft">본문</p>

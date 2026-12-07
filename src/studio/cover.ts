@@ -125,3 +125,86 @@ export async function coverPng(lines: CoverLine[]): Promise<Blob> {
   if (!blob) throw new Error("표지를 만들지 못했습니다.");
   return blob;
 }
+
+/* ── 인스타그램 카드 (표지와 같은 디자인) ── */
+
+export type InstaSlide =
+  | { kind: "card"; heading: string; lines: string[]; page: number; total: number }
+  | { kind: "cta" };
+
+/** 마지막 안내 카드 문구 (고정) */
+const CTA = { top: "무료 레벨테스트 · 상담", name: "스마트해법영어", branch: "백운밸리점", sub: ["의왕 학의동 백운밸리", "네이버 예약 · DM 문의"] };
+
+export async function drawSlide(canvas: HTMLCanvasElement, slide: InstaSlide) {
+  await loadFont();
+  const W = COVER_SIZE;
+  const H = COVER_SIZE;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return;
+  ctx.fillStyle = BLUE;
+  ctx.fillRect(0, 0, W, H);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const maxW = W * 0.84;
+  // 폭에 맞을 때까지 글씨를 줄인다
+  const fit = (text: string, px: number, extra = 0) => {
+    for (; px > 24; px -= 2) {
+      ctx.font = fontOf(px);
+      if (ctx.measureText(text).width + extra * px <= maxW) break;
+    }
+    return px;
+  };
+  const band = (text: string, y: number, px0: number) => {
+    const px = fit(text, px0, 0.64);
+    ctx.font = fontOf(px);
+    const bw = ctx.measureText(text).width + px * 0.64;
+    const bh = px * 1.55;
+    ctx.fillStyle = YELLOW;
+    ctx.fillRect((W - bw) / 2, y - bh / 2, bw, bh);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(text, W / 2, y + px * 0.06);
+    return bh;
+  };
+  const white = (text: string, y: number, px0: number) => {
+    const px = fit(text, px0);
+    ctx.font = fontOf(px);
+    ctx.fillStyle = "#FFFFFF";
+    ctx.fillText(text, W / 2, y + px * 0.06);
+  };
+
+  if (slide.kind === "card") {
+    const lines = slide.lines.map((l) => l.trim()).filter(Boolean);
+    const lineH = W * 0.105;
+    const headH = W * 0.13;
+    const total = headH + W * 0.07 + lines.length * lineH;
+    let y = (H - total) / 2;
+    if (slide.heading.trim()) band(slide.heading.trim(), y + headH / 2, Math.round(W * 0.085));
+    y += headH + W * 0.07;
+    lines.forEach((l) => {
+      white(l, y + lineH / 2, Math.round(W * 0.06));
+      y += lineH;
+    });
+    ctx.font = fontOf(Math.round(W * 0.028));
+    ctx.fillStyle = "rgba(255,255,255,0.75)";
+    ctx.fillText(`${slide.page} / ${slide.total}`, W / 2, H * 0.08);
+  } else {
+    white(CTA.top, H * 0.24, Math.round(W * 0.06));
+    band(CTA.name, H * 0.385, Math.round(W * 0.1));
+    band(CTA.branch, H * 0.56, Math.round(W * 0.1));
+    CTA.sub.forEach((s, i) => white(s, H * 0.715 + i * W * 0.075, Math.round(W * 0.045)));
+  }
+
+  ctx.font = fontOf(Math.round(W * 0.03));
+  ctx.fillStyle = "#FFFFFF";
+  ctx.fillText(FOOTER, W / 2, H * 0.91);
+}
+
+export async function slidePng(slide: InstaSlide): Promise<Blob> {
+  const canvas = document.createElement("canvas");
+  await drawSlide(canvas, slide);
+  const blob = await new Promise<Blob | null>((r) => canvas.toBlob(r, "image/png"));
+  if (!blob) throw new Error("카드를 만들지 못했습니다.");
+  return blob;
+}
