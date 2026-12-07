@@ -23,6 +23,8 @@ import {
 import { changedLines, figuresOf, parseBody, toEditorHtml, toPlainText, type Span } from "@/studio/format";
 import { DEFAULT_OPENAI_MODEL, MAX_AI_IMAGES, OPENAI_KEY_PATTERN, OPENAI_MODELS } from "@/studio/openai-models";
 import { makeZip } from "@/studio/zip";
+import { autoCoverLines, coverPng, type CoverLine } from "@/studio/cover";
+import CoverMaker from "./cover-maker";
 
 const noopSubscribe = () => () => {};
 /** 브라우저 저장값 읽기 (사생활 모드 등에서 실패하면 null) */
@@ -177,6 +179,8 @@ export default function StudioClient({
   const [body, setBody] = useState("");
   const [copied, setCopied] = useState("");
   const [zipState, setZipState] = useState<"" | "busy" | "done" | "error">("");
+  // 블로그 표지: 제목이 바뀌면 제목에서 다시 만들고, 손본 문구는 같은 제목인 동안 유지
+  const [coverEdit, setCoverEdit] = useState<{ title: string; lines: CoverLine[] } | null>(null);
   const zipBusy = useRef(false);
   /** 블로그 에이전트: 진행 단계 기록 (마지막 실행분) */
   const [agentSteps, setAgentSteps] = useState<AgentStep[]>([]);
@@ -519,13 +523,16 @@ export default function StudioClient({
     setZipState("busy");
     try {
       const files: { name: string; data: Uint8Array }[] = [];
+      // 표지는 늘 맨 앞 00번
+      const cover = await coverPng(coverLines).catch(() => null);
+      if (cover) files.push({ name: "00_표지.png", data: new Uint8Array(await cover.arrayBuffer()) });
       const used = new Set<number>();
       const extOf = (type: string) => (type.includes("png") ? "png" : type.includes("webp") ? "webp" : "jpg");
       const add = async (label: string, src: string | undefined) => {
         if (!src) return;
         const blob = await (await fetch(src)).blob();
         files.push({
-          name: `${String(files.length + 1).padStart(2, "0")}_${label}.${extOf(blob.type)}`,
+          name: `${String(files.filter((f) => !f.name.startsWith("00_")).length + 1).padStart(2, "0")}_${label}.${extOf(blob.type)}`,
           data: new Uint8Array(await blob.arrayBuffer()),
         });
       };
@@ -559,6 +566,10 @@ export default function StudioClient({
   }
 
   const imageCount = result ? result.photos.length + figures.filter((f) => f.status === "done").length : 0;
+  const coverLines = useMemo(
+    () => (result ? (coverEdit?.title === result.title ? coverEdit.lines : autoCoverLines(result.title)) : []),
+    [result, coverEdit],
+  );
   const selectedAgent = agents.find((a) => a.id === agent)!;
   const tagText = result?.tags.map((t) => `#${t}`).join(" ") ?? "";
 
@@ -948,6 +959,7 @@ export default function StudioClient({
               <Out label="제목" onCopy={() => copy("제목", result.title)} copied={copied === "제목"}>
                 <p className="font-extrabold">{result.title}</p>
               </Out>
+              <CoverMaker title={result.title} lines={coverLines} onChange={(lines) => setCoverEdit({ title: result.title, lines })} />
               <div className="rounded-xl bg-white p-4 ring-1 ring-line">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-bold text-ink-soft">본문</p>
