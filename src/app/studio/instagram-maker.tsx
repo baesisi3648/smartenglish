@@ -27,12 +27,15 @@ export default function InstagramMaker({
   coverLines,
   agent,
   headers,
+  autoKey = 0,
 }: {
   title: string;
   body: string;
   coverLines: CoverLine[];
   agent: string;
   headers: Record<string, string>;
+  /** 바뀌면 자동으로 한 번 만든다 (🤖 에이전트 글) */
+  autoKey?: number;
 }) {
   // 다른 글(제목)로 바뀌면 이전 피드는 숨긴다
   const [made, setMade] = useState<{ title: string; post: Post } | null>(null);
@@ -66,6 +69,18 @@ export default function InstagramMaker({
   }, [post, coverLines]);
 
   useEffect(() => () => urls.current.forEach((u) => URL.revokeObjectURL(u)), []);
+
+  // 에이전트 글: 결과가 나오면 버튼을 누르지 않아도 한 번 만든다
+  const autoDone = useRef(0);
+  useEffect(() => {
+    if (!autoKey || autoDone.current === autoKey) return;
+    const t = setTimeout(() => {
+      autoDone.current = autoKey;
+      void make();
+    }, 0);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- autoKey가 바뀔 때만
+  }, [autoKey]);
 
   async function make() {
     setBusy(true);

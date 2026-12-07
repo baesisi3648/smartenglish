@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { runBlogAgent, type AgentStep } from "@/studio/blog-agent";
 import { redactSecrets } from "@/studio/errors";
 import { takeApiQuota, takeTrialQuota } from "@/studio/guard";
+import { MAX_AI_IMAGES } from "@/studio/openai-models";
 import { checkQuota, checkStudioRequest, errorResponse, fail, redactDeep, resolveAgent } from "@/studio/request";
 
 export const maxDuration = 300;
@@ -19,12 +20,15 @@ export async function POST(req: NextRequest) {
   const len = Number(req.headers.get("content-length") ?? "0");
   if (!len || len > MAX_BODY_BYTES) return fail(413, "PAYLOAD_TOO_LARGE", "요청이 너무 큽니다.");
 
-  const input = (await req.json().catch(() => null)) as { agent?: unknown; instruction?: unknown } | null;
+  const input = (await req.json().catch(() => null)) as { agent?: unknown; instruction?: unknown; aiImages?: unknown } | null;
   if (!input) return fail(400, "INVALID_BODY", "요청 형식이 올바르지 않습니다.");
   const agent = resolveAgent(req, String(input.agent ?? ""));
   if ("error" in agent) return agent.error;
   const instruction = String(input.instruction ?? "").slice(0, MAX_INSTRUCTION_CHARS).trim();
   if (!instruction) return fail(400, "INSTRUCTION_REQUIRED", "에이전트에게 맡길 일을 적어 주세요.");
+
+  // 글 중간 AI 그림 자리: 내 OpenAI 키일 때만 (그림은 화면에서 같은 키로 따로 그림)
+  const aiImages = agent.def.kind === "byok" ? Math.min(MAX_AI_IMAGES, Math.max(0, Number(input.aiImages) || 0)) : 0;
 
   const overQuota = checkQuota(req, agent);
   if (overQuota) return overQuota;
@@ -53,7 +57,7 @@ export async function POST(req: NextRequest) {
       };
       // 화면에 보내는 모든 글은 비밀값 가림을 거친다
       const emit = (step: AgentStep) => write({ t: "step", step: redactDeep(step) });
-      runBlogAgent({ instruction, agent, signal: AbortSignal.any([req.signal, abort.signal]), emit, allowCall })
+      runBlogAgent({ instruction, aiImages, agent, signal: AbortSignal.any([req.signal, abort.signal]), emit, allowCall })
         .then((r) => {
           if (!r.draft) return NextResponse.json({ success: false, code: "NO_DRAFT", error: redactSecrets(r.summary) }, { status: 422 });
           return NextResponse.json({ success: true, data: redactDeep({ ...r.draft, summary: r.summary, checks: r.checks, needsReview: r.needsReview, agent: agent.def.id }) });

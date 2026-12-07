@@ -46,6 +46,8 @@ export type AgentDraft = { title: string; body: string; tags: string[]; notes: s
 
 type Ctx = {
   instruction: string;
+  /** 글 중간 그림 자리 수 (0이면 넣지 않음) */
+  aiImages?: number;
   agent: ResolvedAgent;
   signal: AbortSignal;
   emit: (s: AgentStep) => void;
@@ -379,6 +381,7 @@ export async function runBlogAgent(ctx: Ctx): Promise<AgentResult> {
               imagesAttached: false,
               examples,
               planHint,
+              aiImages: ctx.aiImages ?? 0,
               auto: hasFacts ? undefined : { facts: academyFacts(), seasons: upcomingSeasons(todayKst()).map((s) => s.label), recentTitles },
             }),
           );

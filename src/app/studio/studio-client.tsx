@@ -181,6 +181,8 @@ export default function StudioClient({
   const [copied, setCopied] = useState("");
   const [zipState, setZipState] = useState<"" | "busy" | "done" | "error">("");
   // 블로그 표지: 제목이 바뀌면 제목에서 다시 만들고, 손본 문구는 같은 제목인 동안 유지
+  // 🤖 에이전트 글이 나오면 인스타그램 피드를 자동으로 만들라는 신호 (초안 번호)
+  const [instaAuto, setInstaAuto] = useState(0);
   const [coverEdit, setCoverEdit] = useState<{ title: string; lines: CoverLine[] } | null>(null);
   const zipBusy = useRef(false);
   /** 블로그 에이전트: 진행 단계 기록 (마지막 실행분) */
@@ -295,6 +297,7 @@ export default function StudioClient({
     setError(null);
     setResult(null);
     setFigures([]);
+    setInstaAuto(0); // 일반 초안은 피드를 버튼으로
     setEditText(false);
     const run = startRun();
     const headers = byokHeaders; // 생성 도중 키를 바꿔도 그림은 같은 키로
@@ -356,14 +359,16 @@ export default function StudioClient({
     setAgentRunning(true);
     setAgentSteps([]);
     setError(null);
+    setInstaAuto(0);
     const run = startRun();
+    const headers = byokHeaders; // 진행 도중 키를 바꿔도 그림은 같은 키로
     try {
       const json = (await fetchSteps<AgentStep>(
         "/api/studio/agent",
         {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-Studio-Request": "1", ...byokHeaders },
-          body: JSON.stringify({ agent, instruction }),
+          body: JSON.stringify({ agent, instruction, aiImages: isByok && aiImages ? MAX_AI_IMAGES : 0 }),
           signal: run.signal,
         },
         (step) => isCurrent(run.id) && setAgentSteps((prev) => [...prev, step]),
@@ -378,17 +383,22 @@ export default function StudioClient({
         return;
       }
       const d = json.data;
+      const withFigures = isByok && aiImages;
+      const descs = withFigures ? [...new Set(figuresOf(d.body))].slice(0, MAX_AI_IMAGES) : [];
       setResult((prev) => {
         prev?.photos.forEach(URL.revokeObjectURL);
-        return { ...d, photos: [], imagesSeen: false, examplesUsed: 0, auto: true };
+        return { ...d, photos: [], imagesSeen: false, examplesUsed: 0, auto: true, aiFigures: withFigures };
       });
-      setFigures([]);
       setChanged(null);
       setEditText(false);
       setHistory([]);
       setRevMsg(null);
       setBody(d.body);
-      draftSeq.current++;
+      const seq = ++draftSeq.current;
+      // 그림 자리마다 바로 그리고, 인스타그램 피드도 이어서 만든다
+      setFigures(descs.map((desc) => ({ desc, status: "loading" })));
+      descs.forEach((desc) => drawFigure(desc, headers, seq));
+      setInstaAuto(seq);
       requestAnimationFrame(() => document.getElementById("result")?.scrollIntoView({ behavior: "smooth", block: "start" }));
     } catch (err) {
       if (isCurrent(run.id) && !run.signal.aborted) {
@@ -961,7 +971,7 @@ export default function StudioClient({
                 <p className="font-extrabold">{result.title}</p>
               </Out>
               <CoverMaker title={result.title} lines={coverLines} onChange={(lines) => setCoverEdit({ title: result.title, lines })} />
-              <InstagramMaker title={result.title} body={body} coverLines={coverLines} agent={agent} headers={byokHeaders} />
+              <InstagramMaker title={result.title} body={body} coverLines={coverLines} agent={agent} headers={byokHeaders} autoKey={instaAuto} />
               <div className="rounded-xl bg-white p-4 ring-1 ring-line">
                 <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                   <p className="text-sm font-bold text-ink-soft">본문</p>
