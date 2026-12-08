@@ -13,7 +13,6 @@ import {
   MONTHLY,
   monthName,
   weekRange,
-  NEIGHBOR_VISITORS,
   PEAK_TIME,
   BLOCKED_KEYWORDS,
   POSTS_IN_RANGE,
@@ -23,6 +22,7 @@ import {
   TOP_POSTS_MONTH,
   TOP_POSTS_TOTAL,
   dailySeries,
+  viewsPerPost,
 } from "@/studio/report-data";
 import { DailyChart, MonthlyBars } from "./charts";
 
@@ -54,7 +54,6 @@ async function Report() {
 
   const daily = dailySeries();
   const views = daily.map((d) => d.views);
-  const total90 = sum(views);
   const lastWeek = sum(views.slice(-7));
   const prevWeek = sum(views.slice(-14, -7));
   const searchShare = SOURCE_PERIODS.map((_, i) =>
@@ -76,6 +75,8 @@ async function Report() {
   const ym = (label: string) => `20${label.replace(".", "-")}`;
   const novPosts = POSTS_IN_RANGE.filter((p) => p.date.startsWith(ym(curM.label))).length;
   const octPosts = POSTS_IN_RANGE.filter((p) => p.date.startsWith(ym(octM.label))).length;
+  const curPer = viewsPerPost(curM.label);
+  const prevPer = viewsPerPost(octM.label);
 
   const tiles = [
     {
@@ -94,9 +95,9 @@ async function Report() {
       note: <span>{SOURCE_PERIODS[2]} · {SOURCE_PERIODS[0]} {searchShare[0]}%</span>,
     },
     {
-      label: `${NEIGHBOR_VISITORS.month} 이웃 방문자`,
-      value: `${NEIGHBOR_VISITORS.neighbors}명`,
-      note: <span>순방문자 {NEIGHBOR_VISITORS.visitors}명 중 · 90일 조회 {fmt(total90)}회</span>,
+      label: `${curName} 글 1편당 조회`,
+      value: `${curPer ? curPer.per : "-"}회`,
+      note: <span>{curName} 글 {curPer?.posts ?? 0}편 · {prevName} 1편당 {prevPer ? `${prevPer.per}회 (${prevPer.posts}편)` : "-"}</span>,
     },
   ];
 
@@ -150,9 +151,9 @@ async function Report() {
       body: "점심 무렵(오후 1시 전후)에 올리면 가장 많이 볼 때 새 글이 걸려 있어요.",
     },
     {
-      icon: "👥",
-      head: `${NEIGHBOR_VISITORS.month} 방문자 ${NEIGHBOR_VISITORS.visitors}명 중 이웃 ${NEIGHBOR_VISITORS.neighbors}명`,
-      body: "새 글 알림 유입이 거의 없어요. 재원생 학부모께 이웃 추가 부탁, 글 링크 카톡 공유.",
+      icon: "✍️",
+      head: curPer && prevPer ? `글 1편당 조회 ${prevPer.per}회 → ${curPer.per}회` : "글 1편당 조회",
+      body: `한 달 조회를 그 달에 올린 글 수로 나눈 값이에요 (${prevName} ${oct}회 ÷ ${octPosts}편, ${curName} ${nov}회 ÷ ${novPosts}편). 예전 글 조회도 포함된 값이라 글별 성적은 아니지만, 글이 ${(novPosts / octPosts).toFixed(1)}배 늘 때 조회는 ${(nov / oct).toFixed(1)}배 늘었어요.`,
     },
   ];
 

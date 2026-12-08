@@ -11,7 +11,6 @@ import {
   BLOCKED_KEYWORDS,
   KEYWORD_VOLUMES,
   MONTHLY,
-  NEIGHBOR_VISITORS,
   PEAK_TIME,
   SOURCES,
   SOURCE_PERIODS,
@@ -19,6 +18,7 @@ import {
   TOP_POSTS_MONTH,
   dailySeries,
   monthName,
+  viewsPerPost,
 } from "./report-data";
 import { runModel, type ResolvedAgent } from "./request";
 import { assemble, coreBody, withKeyword, wrapBody } from "./template";
@@ -78,7 +78,7 @@ const vol = (k: { pc: number | null; mobile: number | null }) => (k.pc === null 
 const DATA_TOOLS = {
   blog_stats: {
     label: "블로그 조회수 확인",
-    desc: "월별 조회수·순방문자, 최근 주 조회수, 조회 많은 날, 이웃 비율, 많이 보는 시간대",
+    desc: "월별 조회수·순방문자, 최근 주 조회수, 조회 많은 날, 글 1편당 조회, 많이 보는 시간대",
     run: () => {
       const d = dailySeries();
       const views = d.map((x) => x.views);
@@ -91,7 +91,7 @@ const DATA_TOOLS = {
         `월별 조회수(순방문자): ${months}`,
         `최근 1주 ${sum(views.slice(-7))}회, 그 전 주 ${sum(views.slice(-14, -7))}회, 그 전 주 ${sum(views.slice(-21, -14))}회`,
         `조회 많은 날: ${top.map((t) => `${t.label} ${t.views}회${t.post ? `(글: ${t.post})` : ""}`).join(" / ")}`,
-        `90일 조회 ${sum(views)}회 · ${NEIGHBOR_VISITORS.month} 순방문자 ${NEIGHBOR_VISITORS.visitors}명 중 이웃 ${NEIGHBOR_VISITORS.neighbors}명`,
+        `90일 조회 ${sum(views)}회 · 글 1편당 조회(월 조회÷그 달 글 수): ${MONTHLY.filter((m) => !m.untilDay).slice(-2).map((m) => { const v = viewsPerPost(m.label); return `${monthName(m.label)} ${v ? `${v.per}회(${v.posts}편)` : "-"}`; }).join(" → ")}`,
         `많이 보는 시간: ${PEAK_TIME}`,
         `${TOP_POSTS_MONTH} 많이 읽힌 글: ${TOP_POSTS.slice(0, 4).map((p) => `${p.title}(${p.views}회, ${p.written} 작성)`).join(" / ")}`,
       ].join("\n");

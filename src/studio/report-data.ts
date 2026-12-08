@@ -21,8 +21,6 @@ const DAILY_VIEWS = [
   0, 0, 1, 0, 0, 0, 0, 1, 1, 3, 1, 1, 1, 11, 10, 32, 7, 2, 2, 2, 6, 18, 3, 1, 0, 0, 0, 10, 5, 5, 1, 2, 3, 1, 9, 3, 2, 3, 0, 2,
   0, 7, 14, 8, 0, 2, 1, 5,
 ];
-/** 11월 순방문자 중 이웃 (순방문자수 월간 표의 '피이웃') */
-export const NEIGHBOR_VISITORS = { month: "11월", neighbors: 1, visitors: 45 };
 
 /** 일별 자료의 마지막 날 (월별 진행 중 합계·화면 기간 표시를 모두 여기서 계산) */
 const LAST = new Date(DAILY_FROM + (DAILY_VIEWS.length - 1) * 86_400_000);
@@ -90,6 +88,14 @@ export const MONTHLY: MonthPoint[] = [
     untilDay: LAST.getUTCDate(),
   },
 ];
+
+/** 글 1편당 조회 = 그 달 전체 조회 ÷ 그 달에 올린 글 수 (예전 글 조회도 포함된 대략값). 글이 없거나 자료 밖이면 null */
+export function viewsPerPost(label: string) {
+  const m = MONTHLY.find((x) => x.label === label);
+  const posts = POSTS_IN_RANGE.filter((p) => p.date.startsWith(`20${label.replace(".", "-")}`)).length;
+  if (!m || posts === 0) return null;
+  return { posts, views: m.views, per: Math.round(m.views / posts) };
+}
 
 /** 시간대 분석: 일간 화면만 있어 원장님이 본 경향을 글로 기록 */
 export const PEAK_TIME = "오후 2시 ~ 5시";
